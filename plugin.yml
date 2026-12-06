@@ -1,0 +1,11 @@
+ce_prefix: artist-columns
+identifier: yesnocancel.artist-columns
+name: Artist Columns
+description: "macOS Music-style Artists view: artist list on the left, albums with their track lists on the right."
+version: 1.0.0
+author: Fabian Hartmann
+repo: https://github.com/yesnocancel/cider-artist-columns
+pluginKitVersion: "4"
+entry:
+  plugin.js:
+    type: main
