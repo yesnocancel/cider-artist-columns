@@ -25,7 +25,7 @@ From the Cider Marketplace (once listed), or manually:
 
 ## Compatibility and limits
 
-- Developed and tested on Cider 4.0.9 for Linux, in dark mode, with one layout (`mojave-if`). Other layouts, light mode and other platforms are untested.
+- Developed and tested on Cider 4.0.9 for Linux, in dark and light mode, with one layout (`mojave-if`). Other layouts and other platforms are untested.
 - Shows albums that are in your library, not an artist's full catalogue.
 - Artists are matched by name when switching between the two views.
 - The plugin sits on top of Cider's Artists page and relies on that page's structure, so a Cider update can break it. If the view stops appearing, please open an issue.
