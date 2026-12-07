@@ -377,8 +377,18 @@ function renderAlbums() {
 function fillTracks(entry) {
   if (!entry.tracksEl?.isConnected) return;
   const { album, tracks } = entry, at = album.attributes ?? {};
+  // Apple files a various-artists album under its first track's artist. Treat an album as a compilation
+  // when its tracks are by at least three artists and none has more than half of them.
+  let various = false;
+  if (tracks?.length) {
+    const counts = new Map();
+    for (const t of tracks) { const k = (t.attributes?.artistName ?? '').toLocaleLowerCase(); counts.set(k, (counts.get(k) ?? 0) + 1); }
+    various = counts.size >= 3 && Math.max(...counts.values()) <= tracks.length / 2;
+  }
+  const selName = state.artists.find((a) => a.id === state.selected)?.name;
   const bits = [];
-  if (at.artistName) bits.push(at.artistName);
+  if (various) bits.push('Various Artists');
+  else if (at.artistName && (tracks || at.artistName === selName)) bits.push(at.artistName); // unsure until the tracks are in
   if (year(album)) bits.push(year(album));
   const n = tracks ? tracks.length : at.trackCount;
   if (n) bits.push(`${n} song${n === 1 ? '' : 's'}`);
@@ -397,7 +407,7 @@ function fillTracks(entry) {
     if (nowId.has(t.id) || (row.dataset.cid && nowId.has(row.dataset.cid))) row.classList.add('ac-playing');
     const num = el('div', 'ac-num'); num.dataset.act = 'track'; num.appendChild(el('span', null, ta.trackNumber ?? i + 1));
     const name = el('div', 'ac-tname', ta.name ?? '');
-    if (ta.artistName && at.artistName && ta.artistName !== at.artistName) name.appendChild(el('span', 'ac-tartist', '  —  ' + ta.artistName));
+    if (ta.artistName && (various || (at.artistName && ta.artistName !== at.artistName))) name.appendChild(el('span', 'ac-tartist', '  —  ' + ta.artistName));
     row.append(num, name, el('div', 'ac-dur', dur(ta.durationInMillis)));
     box.appendChild(row);
   });
