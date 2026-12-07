@@ -243,53 +243,88 @@ function selectArtist(id) {
   loadAlbums(id);
 }
 
+// The library changes while Cider runs (music added or removed), so the artist list is re-read
+// whenever the view is shown, and at most every REFRESH_MS while it stays open.
+const REFRESH_MS = 30000;
+let artistsBusy = false, artistsAt = 0;
 async function loadArtists() {
+  if (artistsBusy) return;
+  artistsBusy = true; artistsAt = Date.now();
   try {
     const raw = await apiAll('/v1/me/library/artists', { limit: 100, include: 'catalog' });
     if (!raw.length && state.artists.length) { state.loadedArtists = true; return; } // failed request: keep the cached list
-    state.artists = raw.map((a) => ({
+    const artists = raw.map((a) => ({
       id: a.id,
       name: a.attributes?.name ?? 'Unknown Artist',
       art: art(a.relationships?.catalog?.data?.[0]?.attributes?.artwork, 80),
     })).sort((x, y) => sortKey(x.name).localeCompare(sortKey(y.name)));
+    const changed = !state.loadedArtists || JSON.stringify(artists) !== JSON.stringify(state.artists);
+    state.artists = artists;
     state.loadedArtists = true;
-    cacheSet(ARTISTS_CACHE, state.artists);
-    renderArtists();
+    if (changed) {
+      cacheSet(ARTISTS_CACHE, state.artists);
+      const top = ui.artistList.scrollTop;
+      renderArtists();
+      ui.artistList.scrollTop = top;
+    }
     if (!state.artists.some((a) => a.id === state.selected)) selectArtist(state.artists[0]?.id);
   } catch (err) {
     console.error('[artist-columns] loading artists failed', err);
     state.loadedArtists = true;
     if (!state.artists.length) { ui.artistList.textContent = ''; ui.artistList.appendChild(el('div', 'ac-msg', 'Could not load artists: ' + (err?.message ?? err))); }
-  }
+  } finally { artistsBusy = false; }
 }
 
+// Albums already seen are shown at once, then checked against the library again: an album added to
+// (or removed from) a known artist, or one that gained tracks, replaces what is on screen.
+const albumSig = (entries) => entries.map((e) => e.album.id + ':' + (e.album.attributes?.trackCount ?? '')).join(',');
 async function loadAlbums(artistId) {
   const token = ++state.loadToken;
   const artist = state.artists.find((a) => a.id === artistId);
   ui.title.textContent = artist?.name ?? '';
-  if (state.albums.has(artistId)) { renderAlbums(); return; }
-  ui.sub.textContent = '';
-  ui.albumList.textContent = ''; ui.albumList.appendChild(el('div', 'ac-msg', 'Loading…'));
+  const cached = state.albums.get(artistId);
+  if (cached) renderAlbums();
+  else {
+    ui.sub.textContent = '';
+    ui.albumList.textContent = ''; ui.albumList.appendChild(el('div', 'ac-msg', 'Loading…'));
+  }
   try {
     const albums = await apiAll(`/v1/me/library/artists/${encodeURIComponent(artistId)}/albums`, { limit: 100 });
-    const entries = albums.map((album) => ({ album, tracks: null }));
+    if (cached && !albums.length) return; // failed request: keep what we have
+    const old = new Map((cached ?? []).map((e) => [e.album.id, e]));
+    const entries = albums.map((album) => {
+      const prev = old.get(album.id);
+      const same = prev?.tracks && (prev.album.attributes?.trackCount ?? null) === (album.attributes?.trackCount ?? null);
+      return { album, tracks: same ? prev.tracks : null };
+    });
+    if (cached && albumSig(cached) === albumSig(entries)) return;
     state.albums.set(artistId, entries);
-    if (token === state.loadToken) renderAlbums();
+    if (token === state.loadToken) {
+      const top = ui.albumList.scrollTop;
+      renderAlbums();
+      if (cached) ui.albumList.scrollTop = top;
+    }
     // fetch track lists, a few at a time
+    const todo = entries.filter((e) => !e.tracks);
     let next = 0;
     const worker = async () => {
-      while (next < entries.length) {
-        const entry = entries[next++];
+      while (next < todo.length) {
+        const entry = todo[next++];
         try { entry.tracks = await apiAll(`/v1/me/library/albums/${encodeURIComponent(entry.album.id)}/tracks`, { limit: 100 }); }
         catch (err) { console.warn('[artist-columns] tracks failed', entry.album.id, err); entry.tracks = []; }
-        if (token === state.loadToken && state.selected === artistId) fillTracks(entry);
+        if (state.selected === artistId) fillTracks(entry);
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
   } catch (err) {
     console.error('[artist-columns] loading albums failed', err);
-    if (token === state.loadToken) { ui.albumList.textContent = ''; ui.albumList.appendChild(el('div', 'ac-msg', 'Could not load albums: ' + (err?.message ?? err))); }
+    if (token === state.loadToken && !cached) { ui.albumList.textContent = ''; ui.albumList.appendChild(el('div', 'ac-msg', 'Could not load albums: ' + (err?.message ?? err))); }
   }
+}
+
+function refresh() {
+  loadArtists();
+  if (state.selected) loadAlbums(state.selected);
 }
 
 const year = (album) => (album.attributes?.releaseDate || '').slice(0, 4);
@@ -531,12 +566,12 @@ function sync() {
   const on = shouldShow();
   const was = ui.root.classList.contains('ac-on');
   if (on) place();
+  if (on && was && Date.now() - artistsAt > REFRESH_MS && !document.hidden) refresh();
   if (on === was) return;
   ui.root.classList.toggle('ac-on', on);
   if (on) {
     renderArtists();
-    if (!state.loadedArtists) loadArtists();
-    if (state.selected) loadAlbums(state.selected);
+    refresh();
     markPlaying();
   }
 }
@@ -617,7 +652,7 @@ export default {
   identifier: ID,
   name: 'Artist Columns',
   description: 'macOS Music-style Artists view: artist list on the left, albums with their track lists on the right.',
-  version: '1.0.0',
+  version: '1.0.1',
   author: 'Fabian Hartmann',
   repo: 'https://github.com/yesnocancel/cider-artist-columns',
   pluginKitVersion: '4',
