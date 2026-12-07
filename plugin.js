@@ -6,7 +6,7 @@
 const ID = 'yesnocancel.artist-columns';
 const ARTISTS_PATH = '/am/library/artists';
 const ARTISTS_CACHE = 'artistcols:artists'; // cached artist list, so the view opens instantly
-const DEFAULTS = { enabled: true, sort: 'year', width: 260, selected: null };
+const DEFAULTS = { enabled: true, sort: 'year', sortDir: 'asc', width: 260, selected: null };
 
 const CSS = `
 .ac-root{position:absolute;display:none;flex-direction:row;box-sizing:border-box;overflow:hidden;
@@ -133,6 +133,7 @@ const state = {
   artists: cacheGet(ARTISTS_CACHE, []),
   selected: getSetting('selected'),
   sort: getSetting('sort'),
+  sortDir: getSetting('sortDir'),
   filter: '',
   albums: new Map(), // artistId -> [{album, tracks}]
   loadToken: 0,
@@ -180,7 +181,11 @@ function build() {
   const nativeBtn = el('button', 'ac-btn', 'Cider view');
   nativeBtn.title = 'Switch back to Cider\'s own Artists page (re-enable from the Plugins menu)';
   nativeBtn.addEventListener('click', () => setEnabled(false));
-  rbar.append(ui.title, ui.sub, ui.sortBtn, nativeBtn);
+  ui.dirBtn = el('button', 'ac-btn');
+  ui.dirBtn.addEventListener('click', () => {
+    state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc'; setSetting('sortDir', state.sortDir); renderAlbums();
+  });
+  rbar.append(ui.title, ui.sub, ui.sortBtn, ui.dirBtn, nativeBtn);
   ui.albumList = el('div', 'ac-scroll');
   right.append(rbar, ui.albumList);
 
@@ -290,12 +295,23 @@ async function loadAlbums(artistId) {
 const year = (album) => (album.attributes?.releaseDate || '').slice(0, 4);
 
 function renderAlbums() {
+  const desc = state.sortDir === 'desc';
   ui.sortBtn.textContent = state.sort === 'year' ? 'Sort: Year' : 'Sort: Title';
+  ui.sortBtn.title = 'Switch between sorting by year and by title';
+  ui.dirBtn.textContent = desc ? '↓' : '↑';
+  ui.dirBtn.title = state.sort === 'year'
+    ? (desc ? 'Newest first' : 'Oldest first')
+    : (desc ? 'Z to A' : 'A to Z');
   const entries = state.albums.get(state.selected);
   if (!entries) return;
-  const sorted = [...entries].sort((a, b) => state.sort === 'year'
-    ? (year(a.album) || '9999').localeCompare(year(b.album) || '9999') || sortKey(a.album.attributes?.name).localeCompare(sortKey(b.album.attributes?.name))
-    : sortKey(a.album.attributes?.name).localeCompare(sortKey(b.album.attributes?.name)));
+  const byTitle = (a, b) => sortKey(a.album.attributes?.name).localeCompare(sortKey(b.album.attributes?.name));
+  const dir = desc ? -1 : 1;
+  const sorted = [...entries].sort((a, b) => {
+    if (state.sort === 'title') return dir * byTitle(a, b);
+    const ya = year(a.album), yb = year(b.album);
+    if (!ya !== !yb) return ya ? -1 : 1; // albums without a year always go last
+    return dir * ya.localeCompare(yb) || byTitle(a, b);
+  });
   ui.sub.textContent = `${entries.length} album${entries.length === 1 ? '' : 's'}`;
   const list = ui.albumList; list.textContent = ''; list.scrollTop = 0;
   if (!sorted.length) { list.appendChild(el('div', 'ac-msg', 'No albums in your library for this artist')); return; }

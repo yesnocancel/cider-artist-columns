@@ -12,7 +12,7 @@ A [Cider](https://cider.sh) plugin that brings back the Artists view from the ma
 - Double-click a track (or click its number) to play the album from that track, through Cider's own queue.
 - Click a cover or album title to open Cider's album page.
 - Right-click a track, cover or album title for Cider's own context menu (add to playlist, play next, favorite, share…).
-- Sort albums by year or title.
+- Sort albums by year or title, ascending or descending.
 - **Cider view** / **Column view** buttons switch between this view and Cider's own Artists page, keeping the selected artist.
 
 ## Install
