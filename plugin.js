@@ -379,6 +379,57 @@ async function playEntry(entry, index, shuffle) {
   }
 }
 
+// ---------- context menus ----------
+// Cider doesn't expose its media-item menu builder to plugins, but its own list row component opens that
+// menu on right-click. So we keep one hidden Cider row for the clicked item and forward the event to it.
+let menuHost = null, menuMount = null;
+function providerFor(entry) {
+  const Logic = window.__PLUGINSYS__?.MK?.ListItemProviderLogic;
+  if (!Logic) return undefined;
+  const p = new Logic();
+  p.fetchAttributes = false;
+  p.playbackOriginType = entry.album.type ?? 'library-albums';
+  p.playbackOriginId = entry.album.id;
+  p.collectionName = entry.album.attributes?.name;
+  p.collectionArtwork = entry.album.attributes?.artwork;
+  p.resource = entry.album;
+  p.items = entry.tracks ?? [];
+  return p;
+}
+async function showNativeMenu(e, item, entry, index) {
+  const App = window.__PLUGINSYS__?.App;
+  if (!App?.RenderComponent || !item) return;
+  e.preventDefault(); e.stopPropagation();
+  try {
+    menuMount?.unmount?.();
+    menuHost?.remove();
+    menuHost = el('div');
+    menuHost.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;visibility:hidden;pointer-events:none';
+    document.body.appendChild(menuHost);
+    menuMount = App.RenderComponent({
+      component: 'ListItem',
+      props: { item, provider: providerFor(entry), index: String(index ?? 0), resource: entry.album, exclude: [] },
+      element: menuHost,
+    });
+    await new Promise((r) => setTimeout(r, 0)); // let Cider's row mount and attach its listener
+    const target = menuHost.firstElementChild;
+    if (!target) throw new Error('Cider list row did not render');
+    target.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, view: window, button: 2, buttons: 2,
+      clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+    }));
+  } catch (err) {
+    console.error('[artist-columns] context menu failed', err);
+  }
+}
+function onAlbumPaneContextMenu(e) {
+  const entry = entryFor(e.target);
+  if (!entry) return;
+  const row = e.target.closest('.ac-track');
+  if (row) { const i = Number(row.dataset.index); showNativeMenu(e, entry.tracks?.[i], entry, i); }
+  else if (e.target.closest('.ac-cover img, .ac-noart, .ac-atitle')) showNativeMenu(e, entry.album, entry, 0);
+}
+
 function onAlbumPaneClick(e) {
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (!act) return;
@@ -523,6 +574,7 @@ function setup() {
   ui.artistList.addEventListener('click', onArtistClick);
   ui.albumList.addEventListener('click', onAlbumPaneClick);
   ui.albumList.addEventListener('dblclick', onAlbumPaneDblClick);
+  ui.albumList.addEventListener('contextmenu', onAlbumPaneContextMenu);
   renderArtists();
 
   const PS = window.__PLUGINSYS__;
@@ -540,7 +592,7 @@ function setup() {
   window.addEventListener('resize', () => ui.root.classList.contains('ac-on') && place());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.forced) { state.forced = false; sync(); } });
 
-  window.__artistColumns = { state, ui, sync, place, podStore, currentPath };
+  window.__artistColumns = { state, ui, sync, place, podStore, currentPath, menu: () => ({ menuHost, menuMount }) };
   log('ready');
 }
 

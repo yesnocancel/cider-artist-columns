@@ -11,6 +11,7 @@ A [Cider](https://cider.sh) plugin that brings back the Artists view from the ma
 - Right pane: the selected artist's library albums with cover, year, track list, disc headings, **Play** and **Shuffle**.
 - Double-click a track (or click its number) to play the album from that track, through Cider's own queue.
 - Click a cover or album title to open Cider's album page.
+- Right-click a track, cover or album title for Cider's own context menu (add to playlist, play next, favorite, share…).
 - Sort albums by year or title.
 - **Cider view** / **Column view** buttons switch between this view and Cider's own Artists page, keeping the selected artist.
 
@@ -25,7 +26,7 @@ From the Cider Marketplace (once listed), or manually:
 
 ## Compatibility and limits
 
-- Developed and tested on Cider 4.0.9 for Linux, in dark and light mode, with one layout (`mojave-if`). Other layouts and other platforms are untested.
+- Developed and tested on Cider 4.0.40 for Linux and macOS, in dark and light mode. Windows is untested, and not every Cider layout has been tried.
 - Shows albums that are in your library, not an artist's full catalogue.
 - Artists are matched by name when switching between the two views.
 - The plugin sits on top of Cider's Artists page and relies on that page's structure, so a Cider update can break it. If the view stops appearing, please open an issue.
