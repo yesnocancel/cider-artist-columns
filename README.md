@@ -43,7 +43,7 @@ Cider 4.0 used `sh.cider.genten` in place of `cider` in these paths.
 
 ## Compatibility and limits
 
-- Developed on Cider 4.0.40. Tested on 4.0.40 (Linux and macOS) and 4.1 (macOS), in dark and light mode. Windows is untested, and not every Cider layout has been tried.
+- Developed on Cider 4.0.40. Tested on 4.0.40 (Linux and macOS) and 4.1 (Linux and macOS), in dark and light mode. Windows is untested, and not every Cider layout has been tried.
 - Shows albums that are in your library, not an artist's full catalogue.
 - Artists are matched by name when switching between the two views.
 - The plugin sits on top of Cider's Artists page and relies on that page's structure, so a Cider update can break it. If the view stops appearing, please open an issue.
